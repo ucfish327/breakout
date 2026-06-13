@@ -1,0 +1,900 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>🎮 Breakout</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; }
+  body {
+    background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    font-family: 'Segoe UI', Tahoma, sans-serif;
+    color: #fff;
+    user-select: none;
+    padding: 8px;
+  }
+  h1 {
+    margin-bottom: 4px;
+    font-size: 22px;
+    letter-spacing: 4px;
+    text-shadow: 0 0 10px #00d4ff;
+  }
+  #info {
+    margin-bottom: 6px;
+    font-size: 13px;
+    color: #aab;
+  }
+  #buffs {
+    height: 22px;
+    margin-bottom: 4px;
+    display: flex;
+    gap: 10px;
+    font-size: 12px;
+  }
+  .buff {
+    padding: 2px 10px;
+    border-radius: 12px;
+    background: rgba(0, 212, 255, 0.15);
+    border: 1px solid rgba(0, 212, 255, 0.5);
+  }
+  .buff.long { background: rgba(6, 214, 160, 0.18); border-color: #06d6a0; }
+  .buff.sticky { background: rgba(255, 159, 28, 0.18); border-color: #ff9f1c; }
+  #wrap {
+    position: relative;
+    box-shadow: 0 0 30px rgba(0, 212, 255, 0.4);
+    border-radius: 8px;
+    overflow: hidden;
+  }
+  canvas {
+    display: block;
+    background: #0a0a1a;
+    border-radius: 8px;
+  }
+  #overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.75);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    cursor: pointer;
+    transition: opacity 0.3s;
+  }
+  #overlay.hidden { opacity: 0; pointer-events: none; }
+  #overlay h2 { font-size: 30px; margin-bottom: 12px; color: #00d4ff; }
+  #overlay p { font-size: 15px; color: #ccc; margin: 5px 0; }
+  .hint { margin-top: 14px; font-size: 12px; color: #888; }
+  #footer { margin-top: 6px; font-size: 11px; color: #667; text-align:center; line-height:1.5;}
+  .legend { display: inline-block; padding: 1px 8px; border-radius: 8px; margin: 0 3px; color: #000; font-weight: bold; font-size: 10px;}
+</style>
+</head>
+<body>
+  <h1>BREAKOUT <span id="modeBadge" style="font-size:14px;letter-spacing:2px;padding:2px 10px;border-radius:10px;margin-left:6px;vertical-align:middle;"></span></h1>
+  <div id="info">分数: <span id="score">0</span> &nbsp;|&nbsp; 生命: <span id="lives">3</span> &nbsp;|&nbsp; 关卡: <span id="level">1</span> &nbsp;|&nbsp; 球数: <span id="balls">1</span></div>
+  <div id="buffs"></div>
+  <div id="wrap">
+    <canvas id="game" width="800" height="560"></canvas>
+    <div id="overlay">
+      <h2 id="title">准备开始</h2>
+      <p id="msg">使用鼠标或方向键 ← → 控制挡板</p>
+      <p>按 <b>空格</b> 或 <b>点击</b> 发射小球</p>
+      <p class="hint">点击此处或按空格开始游戏</p>
+    </div>
+    <div id="photoOverlay" class="hidden">
+      <img id="photoImg" src="" alt="" />
+      <div id="photoCaption">按 空格 继续</div>
+    </div>
+    <style>
+      #photoOverlay {
+        position: absolute;
+        inset: 0;
+        background: rgba(0, 0, 0, 0.92);
+        cursor: pointer;
+        z-index: 10;
+        transition: opacity 0.25s;
+        overflow: hidden;
+      }
+      #photoOverlay.hidden { opacity: 0; pointer-events: none; }
+      #photoImg {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+        background: #000;
+        animation: popIn 0.3s ease-out;
+      }
+      @keyframes popIn {
+        from { transform: scale(0.9); opacity: 0; }
+        to   { transform: scale(1); opacity: 1; }
+      }
+      #photoCaption {
+        position: absolute;
+        bottom: 18px;
+        left: 50%;
+        transform: translateX(-50%);
+        font-size: 14px;
+        color: #fff;
+        letter-spacing: 3px;
+        background: rgba(0, 0, 0, 0.65);
+        border: 1px solid #00d4ff;
+        padding: 8px 18px;
+        border-radius: 18px;
+        z-index: 2;
+        backdrop-filter: blur(4px);
+        box-shadow: 0 0 15px rgba(0, 212, 255, 0.4);
+      }
+    </style>
+  </div>
+  <div id="footer">
+    道具：
+    <span class="legend" style="background:#06d6a0">L</span>挡板加长(10s)
+    <span class="legend" style="background:#ff9f1c">S</span>粘球(20s)
+    <span class="legend" style="background:#ff4d6d">3</span>三球分裂
+    &nbsp;|&nbsp; <span class="legend" style="background:#b5e5ff">◆</span>金刚钻砖(2击) &nbsp;|&nbsp; 关卡越高 越难
+  </div>
+
+<script>
+(() => {
+  const canvas = document.getElementById('game');
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width;
+  const H = canvas.height;
+
+  const scoreEl = document.getElementById('score');
+  const livesEl = document.getElementById('lives');
+  const levelEl = document.getElementById('level');
+  const ballsEl = document.getElementById('balls');
+  const buffsEl = document.getElementById('buffs');
+  const overlay = document.getElementById('overlay');
+  const titleEl = document.getElementById('title');
+  const msgEl   = document.getElementById('msg');
+  const modeBadgeEl = document.getElementById('modeBadge');
+  const photoOverlay = document.getElementById('photoOverlay');
+  const photoImg = document.getElementById('photoImg');
+  const photoCaption = document.getElementById('photoCaption');
+
+  // 照片弹窗状态机: 0 = 未弹, 1 = 展示姈妈, 2 = 展示小朋友
+  let photoStage = 0;
+  // 照片关闭后要执行的回调（进入下一关 / 重启游戏等）
+  let photoCallback = null;
+
+  // 难度配置
+  const DIFFICULTIES = {
+    easy:   { label: 'EASY',   color: '#06d6a0', paddleW: 180, ballSpeed: 4.2, lives: 5 },
+    normal: { label: 'NORMAL', color: '#00d4ff', paddleW: 110, ballSpeed: 6.0, lives: 3 },
+    hard:   { label: 'HARD',   color: '#ff4d6d', paddleW: 70,  ballSpeed: 8.0, lives: 2 },
+    secret: { label: 'SECRET', color: '#b5179e', paddleW: 60,  ballSpeed: 10.0, lives: 1 }
+  };
+  // 难度递进顺序
+  const TIER_ORDER = ['easy', 'normal', 'hard', 'secret'];
+  const params = new URLSearchParams(location.search);
+  const initialMode = DIFFICULTIES[params.get('mode')] ? params.get('mode') : 'normal';
+  let currentTier = initialMode;
+  let DIFFICULTY = DIFFICULTIES[currentTier];
+
+  const startLevel = Math.max(1, Math.min(10, parseInt(params.get('start')) || 1));
+
+  // 已使用过的"隐藏关一次性道具"集合
+  let secretUsedPowers = new Set();
+  const MAX_LEVEL = 10;
+
+  modeBadgeEl.textContent = DIFFICULTY.label;
+  modeBadgeEl.style.background = DIFFICULTY.color + '33';
+  modeBadgeEl.style.color = DIFFICULTY.color;
+  modeBadgeEl.style.border = '1px solid ' + DIFFICULTY.color;
+
+  let BASE_PADDLE_W = DIFFICULTY.paddleW;
+  const paddle = {
+    w: BASE_PADDLE_W, h: 14,
+    x: W / 2 - BASE_PADDLE_W / 2, y: H - 40,
+    speed: 9
+  };
+
+  // 多球数组
+  let balls = [];
+  const BALL_R = 9;
+  let BASE_BALL_SPEED = DIFFICULTY.ballSpeed;
+  let baseSpeed = BASE_BALL_SPEED;
+
+  function makeBall(x, y, dx, dy, stuck = false) {
+    return { x, y, r: BALL_R, dx, dy, stuck };
+  }
+
+  const COLORS = [
+    { color: '#ff4d6d', glow: '#ff4d6d', score: 50, hp: 1 },
+    { color: '#ff9f1c', glow: '#ff9f1c', score: 40, hp: 1 },
+    { color: '#ffd60a', glow: '#ffd60a', score: 30, hp: 1 },
+    { color: '#06d6a0', glow: '#06d6a0', score: 20, hp: 1 },
+    { color: '#00b4d8', glow: '#00b4d8', score: 10, hp: 1 }
+  ];
+  // 金刚钻砖：需打 2 次才能消除，分数高
+  const DIAMOND = { color: '#b5e5ff', glow: '#7df9ff', score: 80, hp: 2, diamond: true };
+
+  const MAX_ROWS = 9;
+  const BRICK = { rows: 5, cols: 10, w: 70, h: 22, padding: 6, offsetTop: 60, offsetLeft: 35 };
+  let bricks = [];
+  let score = 0;
+  let lives = DIFFICULTY.lives;
+  let level = startLevel;
+  let running = false;
+  let gameOver = false;
+
+  // 道具系统
+  const POWER_TYPES = {
+    LONG:   { id: 'LONG',   color: '#06d6a0', label: 'L', maxHits: 5 },
+    STICKY: { id: 'STICKY', color: '#ff9f1c', label: 'S', duration: 20000 },
+    TRIPLE: { id: 'TRIPLE', color: '#ff4d6d', label: '3', duration: 0 }
+  };
+  const POWER_LIST = [POWER_TYPES.LONG, POWER_TYPES.STICKY, POWER_TYPES.TRIPLE];
+  const BASE_DROP_CHANCE = 0.22;
+  const MIN_DROP_CHANCE  = 0.06;
+  let dropChance = BASE_DROP_CHANCE;
+  const DROP_SPEED = 2.6;
+  const DROP_W = 24, DROP_H = 18;
+
+  let drops = [];      // 掉落中的道具
+  let buffs = {};      // 当前激活的限时 buff: { STICKY: endTimestamp }
+  let longHits = 0;    // 挡板加长剩余的"碰挡板次数"
+
+  function buildBricks() {
+    bricks = [];
+    // 每过一关多 1 行，但封顶 MAX_ROWS
+    const rows = Math.min(5 + (level - 1), MAX_ROWS);
+    BRICK.rows = rows;
+    BRICK.offsetTop = 60;
+
+    // 每行随机一个"模式"：满行 / 中间空 / 两侧空 / 散点空
+    for (let r = 0; r < rows; r++) {
+      const row = [];
+      const def = COLORS[r % COLORS.length];
+      // 决定本行有多少砖块（5 ~ 10），以及空缺位置
+      const skipMask = generateRowMask(BRICK.cols);
+
+      for (let c = 0; c < BRICK.cols; c++) {
+        if (skipMask[c]) {
+          row.push(null); // 该位置空着
+          continue;
+        }
+        row.push({
+          x: BRICK.offsetLeft + c * (BRICK.w + BRICK.padding),
+          y: BRICK.offsetTop + r * (BRICK.h + BRICK.padding),
+          color: def.color, glow: def.glow, score: def.score,
+          alive: true, hp: def.hp, diamond: false
+        });
+      }
+      bricks.push(row);
+    }
+
+    // 金刚钻砖：第 1 关也有 2 个，之后每关 +3
+    const diamondCount = 2 + (level - 1) * 3;
+    placeDiamonds(diamondCount);
+  }
+
+  // 为某一行生成"是否空缺"的布尔数组，制造参差不齐的视觉
+  function generateRowMask(cols) {
+    const mask = new Array(cols).fill(false);
+    // 5 种模式随机：满行 / 左右各空 1 / 中间空 1~2 / 随机散点空 / 几乎满
+    const pattern = Math.floor(Math.random() * 5);
+    switch (pattern) {
+      case 0: // 满行
+        break;
+      case 1: { // 两侧空 1~2 个
+        const left = 1 + Math.floor(Math.random() * 2);
+        const right = 1 + Math.floor(Math.random() * 2);
+        for (let i = 0; i < left; i++) mask[i] = true;
+        for (let i = 0; i < right; i++) mask[cols - 1 - i] = true;
+        break;
+      }
+      case 2: { // 中间空 1~2 个
+        const mid = Math.floor(cols / 2);
+        mask[mid] = true;
+        if (Math.random() < 0.5) mask[mid - 1] = true;
+        else mask[mid + 1] = true;
+        break;
+      }
+      case 3: { // 随机散点空 2~4 个
+        const holes = 2 + Math.floor(Math.random() * 3);
+        for (let i = 0; i < holes; i++) {
+          mask[Math.floor(Math.random() * cols)] = true;
+        }
+        break;
+      }
+      case 4: { // 接近满行，只空 1 个
+        mask[Math.floor(Math.random() * cols)] = true;
+        break;
+      }
+    }
+    return mask;
+  }
+
+  function placeDiamonds(n) {
+    if (n <= 0) return;
+    const rows = bricks.length;
+    const cols = BRICK.cols;
+    const all = [];
+    for (let r = 0; r < rows; r++)
+      for (let c = 0; c < cols; c++)
+        if (bricks[r][c]) all.push([r, c]); // 只把存在的砖位加入候选
+    // Fisher-Yates 洗牌后取前 n 个
+    for (let i = all.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [all[i], all[j]] = [all[j], all[i]];
+    }
+    const max = Math.min(n, Math.floor(all.length / 2));
+    for (let i = 0; i < max; i++) {
+      const [r, c] = all[i];
+      const b = bricks[r][c];
+      b.color = DIAMOND.color;
+      b.glow  = DIAMOND.glow;
+      b.score = DIAMOND.score;
+      b.hp    = DIAMOND.hp;
+      b.diamond = true;
+    }
+  }
+
+  function resetBalls() {
+    balls = [ makeBall(paddle.x + paddle.w / 2, paddle.y - BALL_R - 1, 0, 0, true) ];
+  }
+
+  function launchAllStuck() {
+    balls.forEach(b => {
+      if (b.stuck) {
+        b.stuck = false;
+        b.stickOffset = null;
+        const angle = (Math.random() * 0.6 + 0.2) * Math.PI;
+        b.dx = Math.cos(angle) * baseSpeed * (Math.random() < 0.5 ? -1 : 1);
+        b.dy = -Math.abs(Math.sin(angle) * baseSpeed);
+      }
+    });
+  }
+
+  function startGame() {
+    // 重置到初始难度
+    if (currentTier !== initialMode) upgradeTier(initialMode);
+    secretUsedPowers = new Set();
+
+    score = 0; lives = DIFFICULTY.lives; level = startLevel;
+    baseSpeed = computeLevelSpeed(level);
+    dropChance = Math.max(MIN_DROP_CHANCE, BASE_DROP_CHANCE - (level - 1) * 0.025);
+    paddle.w = BASE_PADDLE_W;
+    drops = [];
+    buffs = {};
+    longHits = 0;
+    buildBricks();
+    resetBalls();
+    updateHUD();
+    gameOver = false;
+    running = true;
+    overlay.classList.add('hidden');
+  }
+
+  function nextLevel() {
+    level++;
+    if (level > MAX_LEVEL) {
+      // 通关 10 关：尝试升一档难度，回到第 1 关
+      const idx = TIER_ORDER.indexOf(currentTier);
+      if (idx >= 0 && idx < TIER_ORDER.length - 1) {
+        const next = TIER_ORDER[idx + 1];
+        upgradeTier(next);
+        level = 1;
+        secretUsedPowers = new Set();
+        // 通关后给玩家"补血"
+        lives = DIFFICULTY.lives;
+        baseSpeed = computeLevelSpeed(level);
+        dropChance = BASE_DROP_CHANCE;
+        paddle.w = BASE_PADDLE_W;
+        drops = []; buffs = {}; longHits = 0;
+        buildBricks();
+        resetBalls();
+        updateHUD();
+        const tierName = DIFFICULTIES[next].label;
+        running = false;
+        showPhotos(() => {
+          showOverlay(`难度升级！ ${tierName}`,
+            next === 'secret'
+              ? '🔥 隐藏关：球速极快，每种道具仅出 1 次！'
+              : `进入 ${tierName} 难度，从第 1 关重新开始`);
+        });
+        return;
+      } else {
+        // 已经在 secret 通关 —— 全胜！
+        gameOver = true;
+        running = false;
+        showPhotos(() => {
+          showOverlay('🏆 全部通关！', `最终得分: ${score} —— 点击重新开始`);
+        });
+        return;
+      }
+    }
+    // 每关球速 ×1.12 累乘（明显递增），并以本关基准球速为准
+    baseSpeed = computeLevelSpeed(level);
+    // 每关道具掉率 -0.025，最低 6%
+    dropChance = Math.max(MIN_DROP_CHANCE, BASE_DROP_CHANCE - (level - 1) * 0.025);
+    paddle.w = BASE_PADDLE_W;
+    drops = [];
+    buffs = {};
+    longHits = 0;
+    buildBricks();
+    resetBalls();
+    updateHUD();
+    running = false;
+    // 先弹照片，照片关闭后再显示“进入下一关”提示
+    showPhotos(() => {
+      showOverlay(`第 ${level} 关`, '准备好了吗？点击或按空格继续！');
+    });
+  }
+
+  function upgradeTier(tier) {
+    currentTier = tier;
+    DIFFICULTY = DIFFICULTIES[tier];
+    BASE_PADDLE_W = DIFFICULTY.paddleW;
+    BASE_BALL_SPEED = DIFFICULTY.ballSpeed;
+    // 更新顶部徽章
+    modeBadgeEl.textContent = DIFFICULTY.label;
+    modeBadgeEl.style.background = DIFFICULTY.color + '33';
+    modeBadgeEl.style.color = DIFFICULTY.color;
+    modeBadgeEl.style.border = '1px solid ' + DIFFICULTY.color;
+  }
+
+  // 根据关卡号计算本关固定球速
+  function computeLevelSpeed(lv) {
+    const factor = Math.pow(1.12, lv - 1); // 每关 +12%
+    return BASE_BALL_SPEED * factor;
+  }
+
+  function loseLife() {
+    lives--;
+    drops = [];
+    buffs = {};
+    longHits = 0;
+    paddle.w = BASE_PADDLE_W;
+    updateHUD();
+    if (lives <= 0) {
+      gameOver = true;
+      running = false;
+      showPhotos(() => {
+        showOverlay('游戏结束', `最终得分: ${score} —— 点击重新开始（关闭窗口可重选难度）`);
+      });
+    } else {
+      resetBalls();
+      running = false;
+      showPhotos(() => {
+        showOverlay('继续加油！', `剩余生命: ${lives} —— 点击或按空格继续`);
+      });
+    }
+  }
+
+  function updateHUD() {
+    scoreEl.textContent = score;
+    livesEl.textContent = lives;
+    levelEl.textContent = level;
+    ballsEl.textContent = balls.length;
+
+    const items = [];
+    const now = performance.now();
+    if (longHits > 0) {
+      items.push(`<span class="buff long">挡板加长 ${longHits} 次</span>`);
+    }
+    if (buffs.STICKY && buffs.STICKY > now) {
+      const sec = Math.ceil((buffs.STICKY - now) / 1000);
+      items.push(`<span class="buff sticky">粘球 ${sec}s</span>`);
+    }
+    buffsEl.innerHTML = items.join('');
+  }
+
+  function showOverlay(title, msg) {
+    titleEl.textContent = title;
+    msgEl.textContent = msg;
+    overlay.classList.remove('hidden');
+  }
+
+  // 调用后进入“两张照片”弹窗流程：
+  // 第一次调用 -> 展示姈妈照
+  // 按下空格 -> 切换到小朋友照
+  // 再按一次空格 -> 关闭并执行 callback
+  function showPhotos(callback) {
+    photoCallback = callback || null;
+    photoStage = 1;
+    photoImg.src = 'assets/mom.png';
+    photoImg.alt = '妈';
+    photoCaption.textContent = '按 空格 继续';
+    photoOverlay.classList.remove('hidden');
+  }
+
+  function advancePhoto() {
+    if (photoStage === 1) {
+      photoStage = 2;
+      // 重新触发动画
+      photoImg.style.animation = 'none';
+      void photoImg.offsetWidth;
+      photoImg.style.animation = '';
+      photoImg.src = 'assets/kid.png';
+      photoImg.alt = '小朋友';
+      photoCaption.textContent = '按 空格 继续游戏';
+    } else if (photoStage === 2) {
+      photoStage = 0;
+      photoOverlay.classList.add('hidden');
+      const cb = photoCallback;
+      photoCallback = null;
+      if (cb) cb();
+    }
+  }
+
+  // 输入
+  const keys = {};
+  document.addEventListener('keydown', e => {
+    keys[e.key] = true;
+    if (e.key === ' ' || e.code === 'Space') {
+      e.preventDefault();
+      // 照片弹窗优先级最高
+      if (photoStage > 0) { advancePhoto(); return; }
+      handleAction();
+    }
+  });
+  document.addEventListener('keyup', e => { keys[e.key] = false; });
+
+  canvas.addEventListener('mousemove', e => {
+    const rect = canvas.getBoundingClientRect();
+    const x = (e.clientX - rect.left) * (W / rect.width);
+    paddle.x = Math.max(0, Math.min(W - paddle.w, x - paddle.w / 2));
+    balls.forEach(b => {
+      if (b.stuck) {
+        if (b.stickOffset != null) {
+          b.x = paddle.x + Math.max(b.r, Math.min(paddle.w - b.r, b.stickOffset));
+        } else {
+          b.x = paddle.x + paddle.w / 2;
+        }
+      }
+    });
+  });
+
+  overlay.addEventListener('click', handleAction);
+  canvas.addEventListener('click', () => { if (running) launchAllStuck(); });
+  photoOverlay.addEventListener('click', advancePhoto);
+
+  function handleAction() {
+    if (gameOver) { startGame(); return; }
+    if (!running) {
+      if (bricks.length === 0) buildBricks();
+      running = true;
+      overlay.classList.add('hidden');
+      return;
+    }
+    launchAllStuck();
+  }
+
+  // 道具掉落
+  function maybeDropPower(brick) {
+    if (Math.random() > dropChance) return;
+    let pool = POWER_LIST;
+    // 隐藏关：每种道具仅出 1 次（已用过的从池中移除）
+    if (currentTier === 'secret') {
+      pool = POWER_LIST.filter(p => !secretUsedPowers.has(p.id));
+      if (pool.length === 0) return;
+    }
+    const type = pool[Math.floor(Math.random() * pool.length)];
+    if (currentTier === 'secret') secretUsedPowers.add(type.id);
+    drops.push({
+      x: brick.x + BRICK.w / 2 - DROP_W / 2,
+      y: brick.y + BRICK.h,
+      type
+    });
+  }
+
+  function applyPower(type) {
+    const now = performance.now();
+    if (type.id === 'LONG') {
+      paddle.w = BASE_PADDLE_W * 2;
+      paddle.x = Math.max(0, Math.min(W - paddle.w, paddle.x));
+      longHits = type.maxHits; // 重置为 5 次
+    } else if (type.id === 'STICKY') {
+      buffs.STICKY = now + type.duration;
+    } else if (type.id === 'TRIPLE') {
+      // 把每个非粘住的球分裂成 3 个
+      const newOnes = [];
+      balls.forEach(b => {
+        if (b.stuck) return;
+        const speed = Math.hypot(b.dx, b.dy) || baseSpeed;
+        const baseAngle = Math.atan2(b.dy, b.dx);
+        [-0.35, 0.35].forEach(off => {
+          const a = baseAngle + off;
+          newOnes.push(makeBall(b.x, b.y, Math.cos(a) * speed, Math.sin(a) * speed));
+        });
+      });
+      balls.push(...newOnes);
+    }
+  }
+
+  // 碰撞
+  function ballHitsBrick(ball, b) {
+    return ball.x + ball.r > b.x && ball.x - ball.r < b.x + BRICK.w &&
+           ball.y + ball.r > b.y && ball.y - ball.r < b.y + BRICK.h;
+  }
+
+  function update() {
+    if (!running) return;
+
+    const now = performance.now();
+    if (buffs.STICKY && buffs.STICKY <= now) {
+      delete buffs.STICKY;
+    }
+
+    // 键盘控制
+    if (keys['ArrowLeft'] || keys['a'] || keys['A']) paddle.x -= paddle.speed;
+    if (keys['ArrowRight'] || keys['d'] || keys['D']) paddle.x += paddle.speed;
+    paddle.x = Math.max(0, Math.min(W - paddle.w, paddle.x));
+
+    // 更新所有球
+    for (let i = balls.length - 1; i >= 0; i--) {
+      const ball = balls[i];
+
+      if (ball.stuck) {
+        if (ball.stickOffset != null) {
+          ball.x = paddle.x + Math.max(ball.r, Math.min(paddle.w - ball.r, ball.stickOffset));
+        } else {
+          ball.x = paddle.x + paddle.w / 2;
+        }
+        continue;
+      }
+
+      ball.x += ball.dx;
+      ball.y += ball.dy;
+
+      if (ball.x - ball.r < 0)  { ball.x = ball.r; ball.dx *= -1; }
+      if (ball.x + ball.r > W)  { ball.x = W - ball.r; ball.dx *= -1; }
+      if (ball.y - ball.r < 0)  { ball.y = ball.r; ball.dy *= -1; }
+
+      if (ball.y - ball.r > H) {
+        balls.splice(i, 1);
+        continue;
+      }
+
+      // 挡板碰撞
+      if (ball.y + ball.r >= paddle.y &&
+          ball.y + ball.r <= paddle.y + paddle.h + 4 &&
+          ball.x >= paddle.x && ball.x <= paddle.x + paddle.w &&
+          ball.dy > 0) {
+        const hit = (ball.x - (paddle.x + paddle.w / 2)) / (paddle.w / 2);
+        const angle = hit * (Math.PI / 3);
+        // 强制使用本关固定球速 baseSpeed，不让速度漂移累计
+        ball.dx = baseSpeed * Math.sin(angle);
+        ball.dy = -Math.abs(baseSpeed * Math.cos(angle));
+        ball.y = paddle.y - ball.r - 1;
+
+        // 挡板加长道具：每碰一次扣 1，扣完恢复正常长度
+        if (longHits > 0) {
+          longHits--;
+          if (longHits === 0) {
+            paddle.w = BASE_PADDLE_W;
+            paddle.x = Math.max(0, Math.min(W - paddle.w, paddle.x));
+          }
+        }
+
+        // 粘球：只要 STICKY 生效，每个球碰板都粘住，可以同时粘多个
+        if (buffs.STICKY && buffs.STICKY > now) {
+          ball.stuck = true;
+          ball.dx = 0; ball.dy = 0;
+          // 让它停在挡板上一个相对位置（避免堆叠在中央）
+          ball.stickOffset = ball.x - paddle.x;
+        }
+      }
+
+      // 砖块碰撞
+      let hitBrick = null;
+      outer:
+      for (let r = 0; r < bricks.length; r++) {
+        for (let c = 0; c < bricks[r].length; c++) {
+          const b = bricks[r][c];
+          if (!b || !b.alive) continue;
+          if (ballHitsBrick(ball, b)) {
+            const prevX = ball.x - ball.dx;
+            const fromLeft  = prevX + ball.r <= b.x;
+            const fromRight = prevX - ball.r >= b.x + BRICK.w;
+            if (fromLeft || fromRight) ball.dx *= -1;
+            else ball.dy *= -1;
+
+            // 砖块反弹后归一化球速，防止漂移
+            const sp = Math.hypot(ball.dx, ball.dy);
+            if (sp > 0) {
+              ball.dx = ball.dx / sp * baseSpeed;
+              ball.dy = ball.dy / sp * baseSpeed;
+            }
+
+            b.hp--;
+            if (b.hp <= 0) {
+              b.alive = false;
+              score += b.score;
+              maybeDropPower(b);
+            } else {
+              score += 5;
+            }
+            hitBrick = b;
+            break outer;
+          }
+        }
+      }
+      if (hitBrick) updateHUD();
+    }
+
+    // 球全部掉光 -> 失去一条命
+    if (balls.length === 0) {
+      loseLife();
+      return;
+    }
+
+    // 道具下落 & 接取
+    for (let i = drops.length - 1; i >= 0; i--) {
+      const d = drops[i];
+      d.y += DROP_SPEED;
+      // 接取判定
+      if (d.y + DROP_H >= paddle.y &&
+          d.y <= paddle.y + paddle.h &&
+          d.x + DROP_W >= paddle.x &&
+          d.x <= paddle.x + paddle.w) {
+        applyPower(d.type);
+        drops.splice(i, 1);
+        score += 25;
+        continue;
+      }
+      // 掉出屏幕
+      if (d.y > H) {
+        drops.splice(i, 1);
+      }
+    }
+
+    // 检查是否过关（所有砖块清光）
+    let remaining = 0;
+    for (const row of bricks) for (const b of row) if (b && b.alive) remaining++;
+    if (remaining === 0) nextLevel();
+
+    updateHUD();
+  }
+
+  function drawPaddle() {
+    const grd = ctx.createLinearGradient(paddle.x, paddle.y, paddle.x, paddle.y + paddle.h);
+    const isLong = longHits > 0;
+    const isSticky = buffs.STICKY && buffs.STICKY > performance.now();
+    if (isLong) {
+      grd.addColorStop(0, '#9ff7c8'); grd.addColorStop(1, '#06d6a0');
+    } else if (isSticky) {
+      grd.addColorStop(0, '#ffd9a3'); grd.addColorStop(1, '#ff9f1c');
+    } else {
+      grd.addColorStop(0, '#7df9ff'); grd.addColorStop(1, '#00b4d8');
+    }
+    ctx.fillStyle = grd;
+    ctx.shadowColor = isLong ? '#06d6a0' : isSticky ? '#ff9f1c' : '#00d4ff';
+    ctx.shadowBlur = 18;
+    roundRect(ctx, paddle.x, paddle.y, paddle.w, paddle.h, 7, true);
+    ctx.shadowBlur = 0;
+  }
+
+  function drawBalls() {
+    balls.forEach(ball => {
+      ctx.beginPath();
+      ctx.arc(ball.x, ball.y, ball.r, 0, Math.PI * 2);
+      const g = ctx.createRadialGradient(ball.x - 3, ball.y - 3, 1, ball.x, ball.y, ball.r);
+      g.addColorStop(0, '#ffffff');
+      g.addColorStop(1, '#ffd60a');
+      ctx.fillStyle = g;
+      ctx.shadowColor = '#ffd60a';
+      ctx.shadowBlur = 15;
+      ctx.fill();
+      ctx.shadowBlur = 0;
+    });
+  }
+
+  function drawBricks() {
+    for (let r = 0; r < bricks.length; r++) {
+      for (let c = 0; c < bricks[r].length; c++) {
+        const b = bricks[r][c];
+        if (!b || !b.alive) continue;
+
+        if (b.diamond) {
+          // 金刚钻：渐变 + 双倍光晕 + 中央菱形高光
+          const grd = ctx.createLinearGradient(b.x, b.y, b.x, b.y + BRICK.h);
+          if (b.hp >= 2) {
+            grd.addColorStop(0, '#ffffff');
+            grd.addColorStop(0.5, '#b5e5ff');
+            grd.addColorStop(1, '#7df9ff');
+          } else {
+            // 被打过一次后：稍暗，提示玩家还有血量
+            grd.addColorStop(0, '#9bd0e8');
+            grd.addColorStop(1, '#5cc1d6');
+          }
+          ctx.fillStyle = grd;
+          ctx.shadowColor = b.glow;
+          ctx.shadowBlur = 16;
+          roundRect(ctx, b.x, b.y, BRICK.w, BRICK.h, 4, true);
+          ctx.shadowBlur = 0;
+
+          // 钻石菱形高光
+          const cx = b.x + BRICK.w / 2;
+          const cy = b.y + BRICK.h / 2;
+          ctx.fillStyle = 'rgba(255,255,255,0.7)';
+          ctx.beginPath();
+          ctx.moveTo(cx, b.y + 4);
+          ctx.lineTo(b.x + BRICK.w - 6, cy);
+          ctx.lineTo(cx, b.y + BRICK.h - 4);
+          ctx.lineTo(b.x + 6, cy);
+          ctx.closePath();
+          ctx.fill();
+        } else {
+          ctx.fillStyle = b.color;
+          ctx.shadowColor = b.glow;
+          ctx.shadowBlur = 10;
+          roundRect(ctx, b.x, b.y, BRICK.w, BRICK.h, 4, true);
+          if (b.hp > 1) {
+            ctx.fillStyle = 'rgba(255,255,255,0.25)';
+            roundRect(ctx, b.x + 4, b.y + 4, BRICK.w - 8, BRICK.h - 8, 3, true);
+          }
+          ctx.shadowBlur = 0;
+        }
+      }
+    }
+  }
+
+  function drawDrops() {
+    drops.forEach(d => {
+      ctx.fillStyle = d.type.color;
+      ctx.shadowColor = d.type.color;
+      ctx.shadowBlur = 12;
+      roundRect(ctx, d.x, d.y, DROP_W, DROP_H, 4, true);
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = '#000';
+      ctx.font = 'bold 13px Segoe UI';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(d.type.label, d.x + DROP_W / 2, d.y + DROP_H / 2 + 1);
+    });
+  }
+
+  function roundRect(ctx, x, y, w, h, r, fill) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+    if (fill) ctx.fill();
+  }
+
+  function draw() {
+    ctx.clearRect(0, 0, W, H);
+    ctx.strokeStyle = 'rgba(255,255,255,0.04)';
+    ctx.lineWidth = 1;
+    for (let i = 0; i < W; i += 40) { ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, H); ctx.stroke(); }
+    for (let j = 0; j < H; j += 40) { ctx.beginPath(); ctx.moveTo(0, j); ctx.lineTo(W, j); ctx.stroke(); }
+    drawBricks();
+    drawDrops();
+    drawPaddle();
+    drawBalls();
+  }
+
+  function loop() {
+    update();
+    draw();
+    requestAnimationFrame(loop);
+  }
+
+  // 应用 startLevel 对应的速度与掉率（确保选关后开局就是该关参数）
+  baseSpeed = computeLevelSpeed(level);
+  dropChance = Math.max(MIN_DROP_CHANCE, BASE_DROP_CHANCE - (level - 1) * 0.025);
+
+  buildBricks();
+  resetBalls();
+  updateHUD();
+  showOverlay(level > 1 ? `从第 ${level} 关开始` : '准备开始',
+              '使用鼠标或 ← → 控制挡板，按空格/点击开始');
+  loop();
+})();
+</script>
+</body>
+</html>

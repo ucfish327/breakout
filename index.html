@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Breakout 启动器</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: 'Segoe UI', Tahoma, sans-serif;
+    color: #fff;
+    user-select: none;
+  }
+  .card {
+    background: rgba(0, 0, 0, 0.35);
+    border: 1px solid rgba(0, 212, 255, 0.3);
+    border-radius: 16px;
+    padding: 44px 56px;
+    text-align: center;
+    box-shadow: 0 0 40px rgba(0, 212, 255, 0.25);
+    backdrop-filter: blur(8px);
+    max-width: 520px;
+  }
+  h1 {
+    font-size: 44px;
+    letter-spacing: 8px;
+    margin-bottom: 6px;
+    background: linear-gradient(90deg, #00d4ff, #ff4d6d, #ffd60a);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    text-shadow: 0 0 30px rgba(0, 212, 255, 0.4);
+  }
+  .subtitle {
+    color: #aab;
+    margin-bottom: 28px;
+    font-size: 14px;
+    letter-spacing: 2px;
+  }
+  .difficulty-title {
+    font-size: 14px;
+    color: #ccc;
+    margin-bottom: 14px;
+    letter-spacing: 3px;
+  }
+  .modes {
+    display: flex;
+    gap: 14px;
+    justify-content: center;
+    margin-bottom: 24px;
+  }
+  .mode {
+    flex: 1;
+    padding: 16px 8px;
+    border-radius: 12px;
+    cursor: pointer;
+    border: 2px solid transparent;
+    background: rgba(255,255,255,0.05);
+    transition: transform .15s, border-color .15s, box-shadow .15s;
+  }
+  .mode:hover { transform: translateY(-3px); }
+  .mode.selected {
+    box-shadow: 0 0 20px currentColor;
+  }
+  .mode .name {
+    font-size: 18px;
+    font-weight: bold;
+    letter-spacing: 2px;
+    margin-bottom: 6px;
+  }
+  .mode .desc {
+    font-size: 11px;
+    color: #aab;
+    line-height: 1.5;
+  }
+  .mode.easy   { color: #06d6a0; }
+  .mode.easy.selected   { border-color: #06d6a0; background: rgba(6, 214, 160, 0.15); }
+  .mode.normal { color: #00d4ff; }
+  .mode.normal.selected { border-color: #00d4ff; background: rgba(0, 212, 255, 0.15); }
+  .mode.hard   { color: #ff4d6d; }
+  .mode.hard.selected   { border-color: #ff4d6d; background: rgba(255, 77, 109, 0.15); }
+
+  button.play {
+    background: linear-gradient(135deg, #00b4d8, #0077b6);
+    color: #fff;
+    border: none;
+    padding: 14px 38px;
+    font-size: 17px;
+    font-weight: bold;
+    letter-spacing: 2px;
+    border-radius: 30px;
+    cursor: pointer;
+    box-shadow: 0 6px 20px rgba(0, 180, 216, 0.5);
+    transition: transform 0.15s, box-shadow 0.15s;
+  }
+  button.play:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 10px 28px rgba(0, 180, 216, 0.7);
+  }
+  button.play:active { transform: translateY(0); }
+  .level-row {
+    display: flex; align-items: center; gap: 8px;
+    justify-content: center; margin-bottom: 22px;
+  }
+  .level-row select {
+    background: rgba(255,255,255,0.1);
+    color: #fff;
+    border: 1px solid #00b4d8;
+    border-radius: 6px;
+    padding: 4px 10px;
+    font-size: 14px;
+    cursor: pointer;
+  }
+  .hint {
+    margin-top: 20px;
+    font-size: 12px;
+    color: #778;
+    line-height: 1.6;
+  }
+  .warn {
+    margin-top: 16px;
+    font-size: 12px;
+    color: #ff9f1c;
+    display: none;
+  }
+</style>
+</head>
+<body>
+  <div class="card">
+    <h1>BREAKOUT</h1>
+    <div class="subtitle">经典打砖块 · 弹窗版</div>
+
+    <div class="difficulty-title">选择难度</div>
+    <div class="modes" id="modes">
+      <div class="mode easy" data-mode="easy">
+        <div class="name">EASY</div>
+        <div class="desc">超长挡板<br>球速很慢<br>5 条命</div>
+      </div>
+      <div class="mode normal selected" data-mode="normal">
+        <div class="name">NORMAL</div>
+        <div class="desc">标准挡板<br>标准球速<br>3 条命</div>
+      </div>
+      <div class="mode hard" data-mode="hard">
+        <div class="name">HARD</div>
+        <div class="desc">超短挡板<br>球速飞快<br>2 条命</div>
+      </div>
+    </div>
+
+    <div class="difficulty-title" style="margin-top:6px">起始关卡</div>
+    <div class="level-row">
+      <label for="startLevel" style="font-size:12px;color:#aab;letter-spacing:1px;">第</label>
+      <select id="startLevel">
+        <option value="1" selected>1</option>
+        <option value="2">2</option>
+        <option value="3">3</option>
+        <option value="4">4</option>
+        <option value="5">5</option>
+        <option value="6">6</option>
+        <option value="7">7</option>
+        <option value="8">8</option>
+        <option value="9">9</option>
+        <option value="10">10</option>
+      </select>
+      <span style="font-size:12px;color:#aab;letter-spacing:1px;">关开始（共 10 关 + 隐藏关）</span>
+    </div>
+
+    <button class="play" id="play">🎮 打开游戏弹窗</button>
+
+    <div class="hint">
+      使用 鼠标 / ← → 移动挡板，空格 / 点击 发射小球
+    </div>
+    <div class="warn" id="warn">
+      ⚠️ 弹窗被浏览器拦截了！请允许此站点弹出窗口后再试，
+      或 <a href="#" id="fallback" target="_blank" style="color:#00d4ff">在新标签页打开</a>。
+    </div>
+  </div>
+
+<script>
+  let currentMode = 'normal';
+  const modesEl = document.getElementById('modes');
+  modesEl.addEventListener('click', e => {
+    const el = e.target.closest('.mode');
+    if (!el) return;
+    document.querySelectorAll('.mode').forEach(m => m.classList.remove('selected'));
+    el.classList.add('selected');
+    currentMode = el.dataset.mode;
+  });
+
+  document.getElementById('play').addEventListener('click', () => {
+    const w = 860, h = 760;
+    const left = (screen.availWidth  - w) / 2;
+    const top  = (screen.availHeight - h) / 2;
+    const features = [
+      `width=${w}`,
+      `height=${h}`,
+      `left=${left}`,
+      `top=${top}`,
+      'resizable=yes',
+      'scrollbars=no',
+      'menubar=no',
+      'toolbar=no',
+      'location=no',
+      'status=no'
+    ].join(',');
+
+    const url = `game.html?mode=${currentMode}&start=${document.getElementById('startLevel').value}`;
+    document.getElementById('fallback').href = url;
+    const win = window.open(url, 'BreakoutGame', features);
+    if (!win || win.closed || typeof win.closed === 'undefined') {
+      document.getElementById('warn').style.display = 'block';
+    } else {
+      win.focus();
+    }
+  });
+</script>
+</body>
+</html>
